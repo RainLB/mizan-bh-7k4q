@@ -815,6 +815,7 @@ button, [role="button"], .tabs, .seg, .chip, .stat, .lotcard .head { -webkit-tou
     <div class="field"><label for="lp-amount" data-i="amountL"></label><input id="lp-amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
     <div class="field"><label for="lp-acc" id="lp-acc-l"></label><select class="select" id="lp-acc"></select></div>
     <div class="field"><label for="lp-date" data-i="date"></label><input id="lp-date" type="date"></div>
+    <div class="field"><label for="lp-note" data-i="note"></label><input id="lp-note" type="text" maxlength="60" data-ph="optional"></div>
     <div class="err" id="lp-err" role="alert"></div>
     <div class="row-actions">
       <button type="button" class="btn danger" id="lp-del"></button>
@@ -2792,7 +2793,7 @@ function buildEvents(f) {
     (l.payments || []).forEach(p => {
       if (!takes(f, accId(p.acc || l.acc))) return;
       ev.push({ key: 'pay:' + id + ':' + p.id, date: p.date, ts: p.ts || 0, title: t(lent ? 'payFrom' : 'payTo', { w: l.who }),
-        sub: t('leftOf', { a: money(remainingOf(l)), b: money(totalOf(l)) }) + where(p.acc || l.acc), txt: signed(lent ? p.amount : -p.amount), cls: 'inc', color: '#0B7A66', icon: 'coin', raw: p.amount });
+        sub: t('leftOf', { a: money(remainingOf(l)), b: money(totalOf(l)) }) + where(p.acc || l.acc) + (p.note ? ' · ' + p.note : ''), txt: signed(lent ? p.amount : -p.amount), cls: 'inc', color: '#0B7A66', icon: 'coin', raw: p.amount });
     });
   });
   Object.keys(state.products || {}).forEach(pid => {
@@ -2855,9 +2856,9 @@ function loanCardHtml(l, multi) {
     '<div class="figures"><span>' + esc(t(lent ? 'received' : 'returned')) + ' <b class="num">' + money(paid) + '</b></span><span>' + esc(t('rest')) + ' <b class="num">' + money(rest) + '</b></span></div>' + loanWaHtml(l, lent, rest) +
     (rest > 0 ? '<form class="pay-form" data-pay="' + esc(l.id) + '" style="flex-wrap:wrap"><input id="pay-' + esc(l.id) + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="' + esc(t('payPh')) + '" aria-label="' + esc(t('payPh')) + '">' +
       '<button type="submit" class="btn small">' + esc(t(lent ? 'received' : 'returned')) + '</button><button type="button" class="btn ghost small" data-settle="' + esc(l.id) + '">' + esc(t('allBtn')) + '</button>' +
-      '<select class="select" style="flex-basis:100%" aria-label="' + esc(t(lent ? 'payAccL' : 'payAccB')) + '" title="' + esc(t(lent ? 'payAccL' : 'payAccB')) + '">' + accs().map(a => '<option value="' + esc(a.id) + '"' + (accId(l.acc) === a.id ? ' selected' : '') + '>' + esc(accName(a)) + '</option>').join('') + '</select></form>' : '') +
+      '<select class="select" style="flex-basis:100%" aria-label="' + esc(t(lent ? 'payAccL' : 'payAccB')) + '" title="' + esc(t(lent ? 'payAccL' : 'payAccB')) + '">' + accs().map(a => '<option value="' + esc(a.id) + '"' + (accId(l.acc) === a.id ? ' selected' : '') + '>' + esc(accName(a)) + '</option>').join('') + '</select><input type="text" class="payn" maxlength="60" style="flex-basis:100%" placeholder="' + esc(t('note') + ' (' + t('optional').toLowerCase() + ')') + '" aria-label="' + esc(t('note')) + '"></form>' : '') +
     (hist.length ? '<div class="payments">' + hist.map(h => h.k === 'p'
-      ? '<button type="button" data-lpay="' + esc(l.id) + ':' + esc(h.x.id) + '" style="display:flex;justify-content:space-between;gap:10px;text-align:start"><span>' + esc(shortDate(h.x.date) + ' · ' + accName(accOf(h.x.acc || l.acc))) + '</span><span class="num">' + money(h.x.amount) + '</span></button>'
+      ? '<button type="button" data-lpay="' + esc(l.id) + ':' + esc(h.x.id) + '" style="display:flex;justify-content:space-between;gap:10px;text-align:start"><span>' + esc(shortDate(h.x.date) + ' · ' + accName(accOf(h.x.acc || l.acc)) + (h.x.note ? ' · ' + h.x.note : '')) + '</span><span class="num">' + money(h.x.amount) + '</span></button>'
       : '<button type="button" class="ladd" data-ladd="' + esc(l.id) + ':' + esc(h.x.id) + '" style="display:flex;justify-content:space-between;gap:10px;text-align:start"><span>' + esc(shortDate(h.x.date) + ' · ' + t('addedAmt') + (h.x.note ? ' · ' + h.x.note : '')) + '</span><span class="num">+ ' + money(h.x.amount) + '</span></button>').join('') + '</div>' : '') + '</div>';
 }
 function renderLoans() {
@@ -3246,27 +3247,27 @@ $('#loan-del').addEventListener('click', () => {
 });
 
 /* Remboursements par tranches, chacun sur le compte choisi */
-async function addPayment(loanId, amount, acc) {
+async function addPayment(loanId, amount, acc, note) {
   const l = state.loans[loanId];
   if (!l) return;
   const rest = remainingOf(l);
   if (!(amount > 0)) { toast(t('tEnterPay')); return; }
   if (amount > rest + 0.001) { toast(t('tOver', { n: money(rest) })); return; }
   const copy = clone(l);
-  copy.payments = (copy.payments || []).concat([{ id: newId(), amount: round2(amount), date: today(), ts: Date.now(), acc: acc || l.acc }]);
+  copy.payments = (copy.payments || []).concat([Object.assign({ id: newId(), amount: round2(amount), date: today(), ts: Date.now(), acc: acc || l.acc }, note ? { note: note } : {})]);
   try { await store.put('loans', loanId, copy); toast(t(round2(rest - amount) === 0 ? 'tSettled' : 'tPay')); } catch (err) { /* message déjà affiché */ }
 }
 $('#loans').addEventListener('submit', e => {
   const f = e.target.closest('[data-pay]'); if (!f) return;
-  e.preventDefault(); addPayment(f.dataset.pay, round2(num($('input', f).value)), $('select', f).value);
+  e.preventDefault(); addPayment(f.dataset.pay, round2(num($('input', f).value)), $('select', f).value, $('.payn', f).value.trim());
 });
 let lp = null;
 $('#loans').addEventListener('click', e => {
   { const o = e.target.closest('[data-lnopen]'), c = !o && !e.target.closest('button,a,input,select,form') && e.target.closest('[data-lnclose]');
     if (o) { lnOpen.add(o.dataset.lnopen); renderLoans(); return; } if (c) { lnOpen.delete(c.dataset.lnclose); renderLoans(); return; } }
   const b = e.target.closest('[data-settle]');
-  if (b) { const id = b.dataset.settle, l = state.loans[id]; if (!l) return; const acc = $('select', b.closest('form')).value, rest = remainingOf(l);
-    askConfirm({ title: t('settleT') + ' · ' + l.who, body: t(l.dir === 'lent' ? 'settleBL' : 'settleBB', { a: money(rest), w: l.who }), ok: t('settleGo'), run: async () => { await addPayment(id, rest, acc); } }); return; }
+  if (b) { const id = b.dataset.settle, l = state.loans[id]; if (!l) return; const acc = $('select', b.closest('form')).value, nt = $('.payn', b.closest('form')).value.trim(), rest = remainingOf(l);
+    askConfirm({ title: t('settleT') + ' · ' + l.who, body: t(l.dir === 'lent' ? 'settleBL' : 'settleBB', { a: money(rest), w: l.who }), ok: t('settleGo'), run: async () => { await addPayment(id, rest, acc, nt); } }); return; }
   const dn = e.target.closest('[data-donetoggle]'); if (dn) { state.doneOpen = !state.doneOpen; renderLoans(); return; }
   const lan = e.target.closest('[data-laddnew]'); if (lan) { openLadd(lan.dataset.laddnew, null); return; }
   const lad = e.target.closest('[data-ladd]'); if (lad) { const q = lad.dataset.ladd.split(':'); openLadd(q[0], q[1]); return; }
@@ -3277,7 +3278,7 @@ $('#loans').addEventListener('click', e => {
   if (lpay) {
     const ids = lpay.dataset.lpay.split(':'), l = state.loans[ids[0]], p = l && (l.payments || []).find(x => x.id === ids[1]); if (!p) return;
     lp = { loan: ids[0], id: ids[1], confirm: false };
-    $('#lp-amount').value = p.amount; $('#lp-date').value = p.date; fillAccSelect('#lp-acc', p.acc || l.acc);
+    $('#lp-amount').value = p.amount; $('#lp-date').value = p.date; $('#lp-note').value = p.note || ''; fillAccSelect('#lp-acc', p.acc || l.acc);
     $('#lp-acc-l').textContent = t(l.dir === 'lent' ? 'payAccL' : 'payAccB'); $('#lp-del').textContent = t('del'); $('#lp-err').textContent = '';
     openSheet('#sheet-lpay');
   }
@@ -3288,7 +3289,7 @@ $('#form-lpay').addEventListener('submit', async e => {
   const others = (l.payments || []).filter(x => x.id !== lp.id).reduce((s, x) => s + x.amount, 0);
   if (!(amount > 0)) { $('#lp-err').textContent = t('errAmount'); return; }
   if (amount + others > totalOf(l) + 0.001) { $('#lp-err').textContent = t('tOver', { n: money(totalOf(l) - others) }); return; }
-  l.payments = l.payments.map(x => x.id === lp.id ? Object.assign(x, { amount: amount, date: $('#lp-date').value || x.date, acc: $('#lp-acc').value }) : x);
+  l.payments = l.payments.map(x => x.id === lp.id ? Object.assign(x, { amount: amount, date: $('#lp-date').value || x.date, acc: $('#lp-acc').value, note: $('#lp-note').value.trim() }) : x);
   closeSheets(); try { await store.put('loans', lp.loan, l); toast(t('tSaved')); } catch (err) { /* message déjà affiché */ }
 });
 $('#lp-del').addEventListener('click', () => {
