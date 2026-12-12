@@ -5313,15 +5313,15 @@ function exportCatalog(sc, kind, on, intro) {
   const rows = catRows(all, on);
   if (kind === 'wa') {
     const L = []; if (intro) L.push(intro, '');
-    rows.forEach(r => L.push('• ' + [r.name].concat(r.d).filter(Boolean).join(' · ') + (r.price ? ' — ' + r.price : '')));
-    const text = L.join('\n'); let w = null;
+    rows.forEach(r => L.push('• ' + [r.name ? '*' + r.name.replace(/\*/g, '') + '*' : ''].concat(r.d).filter(Boolean).join(' · ') + (r.price ? ' — ' + r.price : ''), ''));
+    const text = L.join('\n').trim(); let w = null;
     try { w = window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); } catch (err) { w = null; }
     if (!w) { try { navigator.clipboard.writeText(text); toast(t('shCopied')); } catch (err) { toast(t('tNoDl')); } }
     return;
   }
   const e = esc;
   const inner = '<h1>' + e(t('catTitle')) + '</h1><p class="sub">' + e(new Date().toLocaleDateString(loc())) + '</p>' + (intro ? '<div class="card">' + e(intro) + '</div>' : '') +
-    '<div class="card"><table>' + rows.map(r => '<tr><td>' + e(r.name || r.d[0] || '') + (r.d.length ? '<div class="s">' + e((r.name ? r.d : r.d.slice(1)).join(' · ')) + '</div>' : '') + '</td><td class="r">' + e(r.price) + '</td></tr>').join('') + '</table></div>' +
+    '<div class="card"><table>' + rows.map(r => '<tr><td><b>' + e(r.name || r.d[0] || '') + '</b>' + (r.d.length ? '<div class="s">' + e((r.name ? r.d : r.d.slice(1)).join(' · ')) + '</div>' : '') + '</td><td class="r">' + e(r.price) + '</td></tr>').join('') + '</table></div>' +
     '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},500)})<\/script>';
   openPrintable(t('catTitle'), inner);
 }
