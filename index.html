@@ -933,10 +933,15 @@ button, [role="button"], .tabs, .seg, .chip, .stat, .lotcard .head { -webkit-tou
     <h2 data-i="shTitle"></h2>
     <div class="field"><label for="sh-scope" data-i="shScope"></label><select class="select" id="sh-scope"></select></div>
     <div class="note" id="sh-note"></div>
+    <div class="field"><label for="sh-kind" data-i="shKind"></label><select class="select" id="sh-kind"><option value="rep" data-i="shKindRep"></option><option value="cat" data-i="shKindCat"></option></select></div>
+    <div id="sh-cat" hidden>
+      <div class="field"><label for="sh-ctext" data-i="shCText"></label><input type="text" id="sh-ctext" maxlength="200" data-ph="optional"></div>
+      <div class="field"><label data-i="shCFields"></label><div id="sh-cf" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px"></div></div>
+    </div>
     <button type="button" class="btn ghost small" id="sh-pick" data-i="shPick"></button>
     <div class="row-actions">
       <button type="button" class="btn small" data-shfmt="pdf" data-i="shPdf"></button>
-      <button type="button" class="btn small" data-shfmt="xls" data-i="shXls"></button>
+      <button type="button" class="btn small" data-shfmt="xls" id="sh-xls" data-i="shXls"></button>
       <button type="button" class="btn small" data-shfmt="wa" data-i="shWa"></button>
     </div>
     <button type="button" class="btn ghost" data-close data-i="cancel"></button>
@@ -5278,6 +5283,48 @@ function exportWa(d, sum) {
   try { w = window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); } catch (err) { w = null; }
   if (!w) { try { navigator.clipboard.writeText(text); toast(t('shCopied')); } catch (err) { toast(t('tNoDl')); } }
 }
+Object.assign(DICT, {
+  shKind: ['Type de partage', 'Share type', 'نوع المشاركة', 'نوع البارطاج'],
+  shKindRep: ['Rapport (avec bénéfices)', 'Report (with profits)', 'تقرير (مع الأرباح)', 'تقرير (مع الربح)'],
+  shKindCat: ['Liste pour un client (sans bénéfices)', 'Client list (no profits)', 'قائمة للزبون (بدون أرباح)', 'ليسطة للكليان (بلا ربح)'],
+  shCText: ['Message d’intro (facultatif)', 'Intro message (optional)', 'رسالة تمهيدية (اختياري)', 'ميساج ديال البداية (اختياري)'],
+  shCFields: ['Informations à afficher', 'Information to show', 'المعلومات المراد عرضها', 'المعلومات اللي غادي تبان'],
+  catTitle: ['Produits disponibles', 'Available products', 'المنتجات المتوفرة', 'المنتوجات المتوفرة'],
+  catBat: ['Batterie {n} %', 'Battery {n}%', 'البطارية {n}%', 'البطارية {n}%'],
+});
+const CAT_FIELDS = [['name', 'prodName', 1], ['type', 'prodType', 1], ['storage', 'prodStorage', 1], ['color', 'prodColor', 1], ['battery', 'prodBattery', 1], ['price', 'prodPriceS', 1], ['serial', 'prodSerial', 0], ['recv', 'recvDate', 0], ['lot', 'lotL', 0], ['status', 'prodStatus', 0]];
+const catSel = () => { let s = null; try { s = JSON.parse(localStorage.getItem('mizan.catf')); } catch (e) { s = null; } return s && typeof s === 'object' ? s : {}; };
+function catRows(ps, on) {
+  return ps.map(p => {
+    const c = prodCalc(p), bat = String(p.battery || '').replace(/%/g, '').trim(), L = p.lot ? lotOf(p.lot) : null, d = [];
+    if (on.type && p.type) d.push(typeLabel(p.type));
+    if (on.storage && p.storage) d.push(p.storage);
+    if (on.color && p.color) d.push(colLabel(p.color));
+    if (on.battery && bat) d.push(t('catBat', { n: bat }));
+    if (on.serial && p.serial) d.push(p.serial);
+    if (on.recv && p.recv) d.push(shortDate(p.recv));
+    if (on.lot && L) d.push(L.name);
+    if (on.status) d.push(stName(stOf(p.status)));
+    return { name: on.name ? p.name : '', d: d, price: on.price && c.price > 0 ? money(c.price) : '' };
+  });
+}
+function exportCatalog(sc, kind, on, intro) {
+  const all = exportScope(sc).all; if (!all.length) { toast(t('noProdT')); return; }
+  const rows = catRows(all, on);
+  if (kind === 'wa') {
+    const L = []; if (intro) L.push(intro, '');
+    rows.forEach(r => L.push('• ' + [r.name].concat(r.d).filter(Boolean).join(' · ') + (r.price ? ' — ' + r.price : '')));
+    const text = L.join('\n'); let w = null;
+    try { w = window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); } catch (err) { w = null; }
+    if (!w) { try { navigator.clipboard.writeText(text); toast(t('shCopied')); } catch (err) { toast(t('tNoDl')); } }
+    return;
+  }
+  const e = esc;
+  const inner = '<h1>' + e(t('catTitle')) + '</h1><p class="sub">' + e(new Date().toLocaleDateString(loc())) + '</p>' + (intro ? '<div class="card">' + e(intro) + '</div>' : '') +
+    '<div class="card"><table>' + rows.map(r => '<tr><td>' + e(r.name || r.d[0] || '') + (r.d.length ? '<div class="s">' + e((r.name ? r.d : r.d.slice(1)).join(' · ')) + '</div>' : '') + '</td><td class="r">' + e(r.price) + '</td></tr>').join('') + '</table></div>' +
+    '<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},500)})<\/script>';
+  openPrintable(t('catTitle'), inner);
+}
 /* ----- Fenêtre « Partager » : tout le projet, un partenaire, un lot ou ma sélection ----- */
 function openShare(def) {
   const o = [['all', t('shAll')]];
@@ -5288,12 +5335,21 @@ function openShare(def) {
     (ls.length ? '<optgroup label="' + esc(t('shLots')) + '">' + ls.map(l => '<option value="l:' + esc(l.id) + '">' + esc(l.name + (partners().length > 1 ? ' · ' + partnerOf(l.partner).name : '')) + '</option>').join('') + '</optgroup>' : '');
   $('#sh-scope').value = [].some.call($('#sh-scope').options, x => x.value === def) ? def : 'all';
   $('#sh-note').textContent = t('shNote');
+  { const sv = catSel(); $('#sh-cf').innerHTML = CAT_FIELDS.map(f => '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-cf="' + f[0] + '"' + ((f[0] in sv ? sv[f[0]] : f[2]) ? ' checked' : '') + '>' + esc(f[0] === 'price' ? t('prodPrice', { c: cur() }) : t(f[1])) + '</label>').join(''); }
+  $('#sh-kind').value = 'rep'; $('#sh-cat').hidden = true; $('#sh-xls').hidden = false;
   openSheet('#sheet-share');
 }
 $('#sh-pick').addEventListener('click', () => { closeSheets(); pjSel.on = true; pjSel.ids.clear(); renderProject(); });
+$('#sh-kind').addEventListener('change', () => { const c = $('#sh-kind').value === 'cat'; $('#sh-cat').hidden = !c; $('#sh-xls').hidden = c; });
 $('#sheet-share').addEventListener('click', e => {
   const b = e.target.closest('[data-shfmt]'); if (!b) return;
   const v = $('#sh-scope').value; let sc = { all: true };
+  if ($('#sh-kind').value === 'cat') {
+    const on = {}; $$('#sh-cf [data-cf]').forEach(x => { on[x.dataset.cf] = x.checked; });
+    try { localStorage.setItem('mizan.catf', JSON.stringify(on)); } catch (err) { /* */ }
+    if (v === 'sel') sc = { sel: Array.from(pjSel.ids) }; else if (v.indexOf('p:') === 0) sc = { partner: v.slice(2) }; else if (v.indexOf('l:') === 0) sc = { lot: v.slice(2) };
+    const intro = $('#sh-ctext').value.trim(); closeSheets(); exportCatalog(sc, b.dataset.shfmt, on, intro); return;
+  }
   if (v === 'sel') sc = { sel: Array.from(pjSel.ids) }; else if (v.indexOf('p:') === 0) sc = { partner: v.slice(2) }; else if (v.indexOf('l:') === 0) sc = { lot: v.slice(2) };
   closeSheets(); exportLots(sc, b.dataset.shfmt);
 });
